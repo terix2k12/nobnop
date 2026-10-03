@@ -31,17 +31,34 @@ Very important: No files should be deleted!
 
 When a renamed file is detected (same content hash, different name/path), what should nobnop do beyond reporting it? → Report only, still copy as new
 
+### CLI control
 
-## Logging
+### TUI control
+
+- Main menu:
+    If source/target are not specified yet, you should be able to select them here.
+    Indicate the selection with a ticked checkbox.
+    Continue only when source and target selected.
+    Give the option to exit the app with 'q' hotkey.
+- File menu:
+    Should display two tables / filetrees.
+    On the left the source and on the right the target.
+    The file trees should be collapsable and expandable.
+    File/leaf rows should display the last edited date and the used hash.
+    File trees should show all files/folders present in source/target, but if not configured in the config show as "inactive"
+    Inactive folders should not be expanded directly to safe time/mem consumption
+    
+
+    Give the option to exit the app with 'q' hotkey.
+    Give the option to run a dry-run 'r' hotkey.
+    Give the option run duplicate detection with 'd' hotkey.
+    Give the option to sync only selected 's' hotkey.
+    Give the option to sync all with 'a' hotkey.
+    Give the option to go back to source/target selection with 'b' hotkey.
+
+### Logging
 
 During a run of nobnop a logfile should be produced.
 
-1. Filename of the logfile has the format "YYYY-MM-DD-nobnop.log"
+1. Filename of the logfile has the format "YYYY-MM-DD-hh-mm-ss-nobnop.log"
 2. Location of the logfile is the source's basefolder.
-
-## UI
-
-Should display two tables / filetrees.
-On the left the source and on the right the target.
-
-
