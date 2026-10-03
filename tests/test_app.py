@@ -1,10 +1,22 @@
 import asyncio
+import shutil
 from pathlib import Path
 
+import pytest
 from textual.widgets import OptionList, Static, Tree
 
 from nobnop.config import NobnopConfig, PathMapping, SourceConfig, TargetConfig
 from nobnop.tui.app import NobnopApp
+
+
+def _find_node(node, name: str):
+    for child in node.children:
+        if str(child.data.name) == name:
+            return child
+        found = _find_node(child, name)
+        if found is not None:
+            return found
+    return None
 
 
 def _make_app(tmp_path: Path) -> NobnopApp:
@@ -102,6 +114,74 @@ def test_nested_media_files_are_visible_without_manual_expand(tmp_path: Path):
 
     asyncio.run(drive())
     assert any("holiday.jpg" in line for line in rendered_lines), rendered_lines
+
+
+@pytest.mark.skipif(shutil.which("rsync") is None, reason="requires the rsync binary")
+def test_sync_selected_only_syncs_the_chosen_folder(tmp_path: Path):
+    src = tmp_path / "src"
+    (src / "Pictures").mkdir(parents=True)
+    (src / "Pictures" / "holiday.jpg").write_bytes(b"fake-jpeg")
+    tgt = tmp_path / "tgt"
+    tgt.mkdir()
+
+    config = NobnopConfig(
+        sources=[
+            SourceConfig(
+                id="s", basepath=str(src), folders=[PathMapping(source="Pictures", target="Photos")]
+            )
+        ],
+        targets=[TargetConfig(id="t", basepath=str(tgt))],
+    )
+    app = NobnopApp(config)
+
+    async def drive() -> None:
+        async with app.run_test(size=(120, 30)) as pilot:
+            app.show_main_screen("s", "t")
+            await pilot.pause()
+            tree = app.screen.query_one("#source-tree", Tree)
+            tree.move_cursor(_find_node(tree.root, "Pictures"))
+            await pilot.pause()
+            await pilot.press("s")
+            await asyncio.sleep(0.3)
+            await pilot.pause()
+
+    asyncio.run(drive())
+    assert (tgt / "Photos" / "holiday.jpg").exists()
+
+
+def test_sync_selected_warns_instead_of_syncing_an_inactive_item(tmp_path: Path):
+    src = tmp_path / "src"
+    (src / "Pictures").mkdir(parents=True)
+    (src / "Docs").mkdir()
+    (src / "Docs" / "notes.txt").write_bytes(b"not covered by config")
+    tgt = tmp_path / "tgt"
+    tgt.mkdir()
+
+    config = NobnopConfig(
+        sources=[
+            SourceConfig(
+                id="s", basepath=str(src), folders=[PathMapping(source="Pictures", target="Photos")]
+            )
+        ],
+        targets=[TargetConfig(id="t", basepath=str(tgt))],
+    )
+    app = NobnopApp(config)
+
+    async def drive() -> list[str]:
+        async with app.run_test(size=(120, 30)) as pilot:
+            app.show_main_screen("s", "t")
+            await pilot.pause()
+            tree = app.screen.query_one("#source-tree", Tree)
+            tree.move_cursor(_find_node(tree.root, "Docs"))
+            await pilot.pause()
+            await pilot.press("s")
+            await pilot.pause()
+            return [n.severity for n in app._notifications]
+
+    severities = asyncio.run(drive())
+    assert severities == ["warning"]
+    assert not (tgt / "Photos").exists()  # nothing was synced
+    assert not list(tgt.glob("Docs*"))
 
 
 def test_q_quits_from_the_select_screen(tmp_path: Path):

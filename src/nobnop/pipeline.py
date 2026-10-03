@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nobnop.config import NobnopConfig
+from nobnop.config import NobnopConfig, SourceConfig
 from nobnop.dedup import find_duplicates, scan_target_media
 from nobnop.hashing import hash_file
 from nobnop.logging_setup import setup_logging
@@ -48,12 +48,37 @@ def _make_emitter(on_event: Callable[[Event], None] | None) -> Callable[[str, st
     return emit
 
 
+def resolve_single_mapping(source: SourceConfig, selected_relpath: str) -> tuple[str, str, bool] | None:
+    """Find which configured folder/file mapping covers `selected_relpath`
+    (a path relative to the source's basepath, e.g. one picked in the TUI
+    tree) and return the (source_relpath, target_relpath, is_dir) tuple
+    needed to sync just that one item -- or None if nothing in the config
+    covers it (an "inactive" item).
+    """
+    source_basepath = Path(source.basepath)
+    selected = source_basepath / selected_relpath
+
+    for mapping in source.folders:
+        folder_root = source_basepath / mapping.source
+        if selected == folder_root or selected.is_relative_to(folder_root):
+            rel = selected.relative_to(folder_root)
+            target_relpath = mapping.target if str(rel) == "." else (Path(mapping.target) / rel).as_posix()
+            return (selected_relpath, target_relpath, selected.is_dir())
+
+    for mapping in source.files:
+        if selected == source_basepath / mapping.source:
+            return (selected_relpath, mapping.target, False)
+
+    return None
+
+
 def run_sync(
     config: NobnopConfig,
     source_id: str,
     target_id: str,
     *,
     dry_run: bool = False,
+    only_source_relpath: str | None = None,
     on_event: Callable[[Event], None] | None = None,
 ) -> RunSummary:
     source = config.get_source(source_id)
@@ -66,14 +91,26 @@ def run_sync(
     summary = RunSummary(log_path=log_path)
     emit = _make_emitter(on_event)
 
-    emit("info", f"Starting sync: source={source.id} target={target.id} dry_run={dry_run}")
+    if only_source_relpath is not None:
+        mapping = resolve_single_mapping(source, only_source_relpath)
+        if mapping is None:
+            emit("error", f"{only_source_relpath} is not covered by the config -- nothing to sync")
+            summary.errors.append(f"{only_source_relpath}: not covered by config")
+            return summary
+        mappings = [mapping]
+        emit(
+            "info",
+            f"Starting sync: source={source.id} target={target.id} dry_run={dry_run} "
+            f"only={only_source_relpath}",
+        )
+    else:
+        mappings = [(m.source, m.target, True) for m in source.folders] + [
+            (m.source, m.target, False) for m in source.files
+        ]
+        emit("info", f"Starting sync: source={source.id} target={target.id} dry_run={dry_run}")
 
     manifest = load_manifest(target_basepath)
     old_by_hash = build_hash_index(manifest.entries)
-
-    mappings: list[tuple[str, str, bool]] = [
-        (m.source, m.target, True) for m in source.folders
-    ] + [(m.source, m.target, False) for m in source.files]
 
     transferred_hashes: dict[str, str] = {}
 
