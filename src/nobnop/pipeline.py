@@ -39,6 +39,15 @@ class RunSummary:
         return not self.errors
 
 
+def _make_emitter(on_event: Callable[[Event], None] | None) -> Callable[[str, str], None]:
+    def emit(kind: str, message: str) -> None:
+        logger.log(logging.ERROR if kind == "error" else logging.INFO, "[%s] %s", kind, message)
+        if on_event is not None:
+            on_event(Event(kind=kind, message=message))
+
+    return emit
+
+
 def run_sync(
     config: NobnopConfig,
     source_id: str,
@@ -55,11 +64,7 @@ def run_sync(
 
     log_path = setup_logging(source_basepath)
     summary = RunSummary(log_path=log_path)
-
-    def emit(kind: str, message: str) -> None:
-        logger.log(logging.ERROR if kind == "error" else logging.INFO, "[%s] %s", kind, message)
-        if on_event is not None:
-            on_event(Event(kind=kind, message=message))
+    emit = _make_emitter(on_event)
 
     emit("info", f"Starting sync: source={source.id} target={target.id} dry_run={dry_run}")
 
@@ -107,19 +112,19 @@ def run_sync(
                 if full_path.is_file():
                     transferred_hashes[target_relpath] = hash_file(full_path)
 
+    media_entries = scan_target_media(target_basepath, manifest)
+    summary.duplicates = find_duplicates(media_entries)
+    for file_hash, paths in summary.duplicates.items():
+        emit("duplicate", f"hash {file_hash[:12]}: {', '.join(paths)}")
+
+    summary.renames = detect_renames(old_by_hash, transferred_hashes)
+    for rename in summary.renames:
+        emit(
+            "rename",
+            f"RENAMED (likely): {', '.join(rename.old_paths)} -> {rename.new_path}",
+        )
+
     if not dry_run:
-        media_entries = scan_target_media(target_basepath, manifest)
-        summary.duplicates = find_duplicates(media_entries)
-        for file_hash, paths in summary.duplicates.items():
-            emit("duplicate", f"hash {file_hash[:12]}: {', '.join(paths)}")
-
-        summary.renames = detect_renames(old_by_hash, transferred_hashes)
-        for rename in summary.renames:
-            emit(
-                "rename",
-                f"RENAMED (likely): {', '.join(rename.old_paths)} -> {rename.new_path}",
-            )
-
         manifest.entries.update(media_entries)
         for relpath, file_hash in transferred_hashes.items():
             stat = (target_basepath / relpath).stat()
@@ -130,6 +135,41 @@ def run_sync(
 
     emit(
         "info",
-        f"Sync finished: {len(summary.transferred)} transferred, {len(summary.errors)} errors",
+        f"Sync finished: {len(summary.transferred)} transferred, {len(summary.errors)} errors, "
+        f"{len(summary.duplicates)} duplicate group(s), {len(summary.renames)} rename(s) detected",
+    )
+    return summary
+
+
+def run_dedup_scan(
+    config: NobnopConfig,
+    target_id: str,
+    *,
+    on_event: Callable[[Event], None] | None = None,
+) -> RunSummary:
+    """Scan a target's existing media files for duplicates only -- no
+    source, no rsync transfer. Mirrors dedup.py's own target-only scope.
+    """
+    target = config.get_target(target_id)
+    target_basepath = Path(target.basepath)
+
+    log_path = setup_logging(target_basepath)
+    summary = RunSummary(log_path=log_path)
+    emit = _make_emitter(on_event)
+
+    emit("info", f"Starting duplicate scan: target={target.id}")
+
+    manifest = load_manifest(target_basepath)
+    media_entries = scan_target_media(target_basepath, manifest)
+    summary.duplicates = find_duplicates(media_entries)
+    for file_hash, paths in summary.duplicates.items():
+        emit("duplicate", f"hash {file_hash[:12]}: {', '.join(paths)}")
+
+    manifest.entries.update(media_entries)
+    save_manifest(target_basepath, manifest)
+
+    emit(
+        "info",
+        f"Duplicate scan finished: {len(summary.duplicates)} duplicate group(s) detected",
     )
     return summary

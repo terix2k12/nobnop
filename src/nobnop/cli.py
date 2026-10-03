@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from nobnop.config import ConfigError, NobnopConfig, load_config
-from nobnop.pipeline import Event, RunSummary, run_sync
+from nobnop.pipeline import Event, RunSummary, run_dedup_scan, run_sync
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -19,6 +19,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source-id", help="Source id to sync from (skips interactive selection).")
     parser.add_argument("--target-id", help="Target id to sync to (skips interactive selection).")
     parser.add_argument("--no-tui", action="store_true", help="Use a plain prompt/stdout instead of the TUI.")
+    parser.add_argument(
+        "--find-duplicates",
+        action="store_true",
+        help="Only scan --target-id for duplicate media files; no source needed, no files copied.",
+    )
     return parser
 
 
@@ -51,6 +56,11 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 1
+
+    if args.find_duplicates:
+        target_id = args.target_id or _prompt_choice("target", [t.id for t in config.targets])
+        summary = run_dedup_scan(config, target_id, on_event=_print_event)
+        return 0 if summary.ok else 1
 
     use_tui = not args.no_tui and args.source_id is None and args.target_id is None and sys.stdout.isatty()
 

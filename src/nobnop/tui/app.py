@@ -12,7 +12,7 @@ from textual.screen import Screen
 from textual.widgets import Footer, Header, RichLog, Tree
 
 from nobnop.config import NobnopConfig, SourceConfig, TargetConfig
-from nobnop.pipeline import Event, RunSummary, run_sync
+from nobnop.pipeline import Event, RunSummary, run_dedup_scan, run_sync
 from nobnop.tui.select_screen import SelectScreen
 from nobnop.tui.widgets import build_tree
 
@@ -21,7 +21,9 @@ class MainScreen(Screen):
     BINDINGS = [
         ("s", "sync", "Sync"),
         ("d", "dry_run", "Dry-run"),
-        ("q", "quit", "Quit"),
+        ("f", "find_duplicates", "Find dupes"),
+        ("b", "app.pop_screen", "Back"),
+        ("q", "app.quit", "Quit"),
     ]
 
     def __init__(
@@ -46,7 +48,10 @@ class MainScreen(Screen):
     def on_mount(self) -> None:
         self._refresh_trees()
         log = self.query_one("#findings", RichLog)
-        log.write("Press 's' to sync, 'd' for a dry-run, 'q' to quit.")
+        log.write(
+            "Press 's' to sync, 'd' for a dry-run, 'f' to find duplicates only, "
+            "'b' to go back to source/target selection, 'q' to quit."
+        )
         if self.dry_run_default:
             log.write("(Started with --dry-run: 's' will still perform a dry run.)")
 
@@ -56,14 +61,31 @@ class MainScreen(Screen):
     def _refresh_trees(self) -> None:
         build_tree(self.query_one("#source-tree", Tree), Path(self.source.basepath), self._relpaths("source"))
         build_tree(self.query_one("#target-tree", Tree), Path(self.target.basepath), self._relpaths("target"))
-        self.query_one("#source-tree", Tree).root.expand()
-        self.query_one("#target-tree", Tree).root.expand()
 
     def action_sync(self) -> None:
         self._start_run(dry_run=self.dry_run_default)
 
     def action_dry_run(self) -> None:
         self._start_run(dry_run=True)
+
+    def action_find_duplicates(self) -> None:
+        log = self.query_one("#findings", RichLog)
+        log.write("--- duplicate scan starting ---")
+        self.run_worker(self._do_dedup_scan, thread=True, exclusive=True)
+
+    def _do_dedup_scan(self) -> None:
+        def on_event(event: Event) -> None:
+            self.app.call_from_thread(self._log_event, event)
+
+        summary = run_dedup_scan(self.config, self.target.id, on_event=on_event)
+        self.app.call_from_thread(self._dedup_scan_done, summary)
+
+    def _dedup_scan_done(self, summary: RunSummary) -> None:
+        log = self.query_one("#findings", RichLog)
+        log.write(
+            f"--- duplicate scan finished: {len(summary.duplicates)} duplicate group(s) "
+            f"(log: {summary.log_path}) ---"
+        )
 
     def _start_run(self, *, dry_run: bool) -> None:
         log = self.query_one("#findings", RichLog)

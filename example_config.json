@@ -1,0 +1,29 @@
+{
+   "sources": [
+     {"id": "source-alpha", 
+      "basepath": "/home/terix/Documents",
+      "folders": [
+        {"source": "auto", "target": "Documents/auto2"}
+      ],
+      "files": [
+        {"source": "hardware_info.txt", "target": "notes.txt"},
+        {"source": "IMG-20200111-WA0003.jpg", "target": "Photos/guy2.jpg"}
+      ]},
+
+      {"id": "source-beta", 
+      "basepath": "/home/terix/Pictures",
+      "folders": [
+        {"source": "ebay", "target": "Photos/2024"}
+       ],
+      "files": [
+        {"source": "IMG-20200111-WA0003.jpg", "target": "Photos/guy1.jpg"}
+      ]}
+
+
+   ],
+   "targets": [
+     {"id": "external_video_drive", "basepath": "/home/terix/Videos/nobnoptest"},
+     {"id": "external_music_drive", "basepath": "/home/terix/Music/nobnoptest"}
+   ]
+
+ }

@@ -1,1 +1,4 @@
 nobnop.sublime-workspace
+terix_config.json
+src/nobnop/__pycache__/
+tests/__pycache__/
