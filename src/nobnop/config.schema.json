@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "nobnop config",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sources", "targets"],
+  "properties": {
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/source" }
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/target" }
+    }
+  },
+  "$defs": {
+    "pathMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "target"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "target": { "type": "string", "minLength": 1 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "basepath"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "basepath": { "type": "string", "minLength": 1 },
+        "folders": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/pathMapping" }
+        },
+        "files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/pathMapping" }
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "basepath"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "basepath": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

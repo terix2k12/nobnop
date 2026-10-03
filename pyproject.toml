@@ -1,0 +1,32 @@
+[project]
+name = "nobnop"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "terix2k12", email = "terixmail@googlemail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "textual>=0.60",
+    "jsonschema>=4.21",
+]
+
+[project.scripts]
+nobnop = "nobnop.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-mock>=3.14",
+    "ruff>=0.6",
+]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[build-system]
+requires = ["uv_build>=0.12.17,<0.13.0"]
+build-backend = "uv_build"
